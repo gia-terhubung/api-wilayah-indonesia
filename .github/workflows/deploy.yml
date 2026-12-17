@@ -1,10 +1,6 @@
 name: deploy
 on:
-  schedule: [{ cron: "0 0 * * 0" }]
   workflow_dispatch: {}
-  push:
-    branches: [master, v2]
-    paths: ["web/**", "tools/**", "go.mod", ".github/workflows/deploy.yml"]
 
 concurrency: { group: deploy, cancel-in-progress: false }
 permissions: { contents: write }
@@ -14,19 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Build Astro (web/)
-        working-directory: web
-        run: |
-          npm ci
-          npm run build
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -48,35 +31,6 @@ jobs:
           echo "api files:"
           find api -type f | wc -l
 
-      - name: Cache boundaries zip
-        uses: actions/cache@v4
-        with:
-          path: .cache/wilayah_boundaries.zip
-          key: wilayah-boundaries-zip-v1
-
-      - name: Generate Boundaries
-        run: |
-          go run ./tools generate-boundaries -v
-          echo "api/paths size:"
-          du -sh api/paths
-          echo "api/paths files:"
-          find api/paths -type f | wc -l
-
-      - name: Add has_path
-        run: |
-          go run ./tools add-has-path -v
-          echo "verify has_path:"
-          grep -c '"has_path":true' api/provinces.json || true
-          grep -c '"has_path":false' api/provinces.json || true
-
-      - name: Generate missings
-        run: |
-          go run ./tools generate-missings -v
-          echo "missings summary:"
-          cat api/missings.json | head -c 2000
-          echo ""
-          ls -lh api/missings.json
-
       - name: Update stats (endpoints & filesize)
         run: |
           go run ./tools update-stats -v
@@ -91,17 +45,10 @@ jobs:
 
       - name: Assemble publish dir
         run: |
-          mkdir -p deploy
-          cp -r web/dist/* deploy/
-          touch deploy/.nojekyll
-          mkdir -p deploy/v2
-          cp -r api/* deploy/v2/
-          echo "deploy root:"
-          ls -lh deploy | head -30
-          echo "deploy/v2:"
-          ls -lh deploy/v2 | head -20
+          mkdir -p deploy/v2 && cp -r api/* deploy/v2/ && touch deploy/.nojekyll
           echo "deploy/v2 files:"
           find deploy/v2 -type f | wc -l
+
 
       - name: Deploy to gh-pages (keep old api/)
         uses: peaceiris/actions-gh-pages@v4
@@ -112,4 +59,4 @@ jobs:
           keep_files: true
           user_name: "github-actions[bot]"
           user_email: "41898282+github-actions[bot]@users.noreply.github.com"
-          commit_message: "deploy: ${{ github.sha }} [cron]"
+          commit_message: "deploy: ${{ github.sha }} [manual]"
